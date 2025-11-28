@@ -1,0 +1,214 @@
+basePath: /
+definitions:
+  internal_handler.MatrixRequest:
+    properties:
+      matrix:
+        items:
+          items:
+            format: float64
+            type: number
+          type: array
+        type: array
+    type: object
+  internal_handler.QRResponse:
+    properties:
+      error:
+        type: string
+      message:
+        type: boolean
+      result:
+        $ref: '#/definitions/internal_handler.QRResponseResult'
+    type: object
+  internal_handler.QRResponseResult:
+    properties:
+      Q:
+        items:
+          items:
+            format: float64
+            type: number
+          type: array
+        type: array
+      R:
+        items:
+          items:
+            format: float64
+            type: number
+          type: array
+        type: array
+    type: object
+  internal_handler.registerRequest:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    type: object
+  internal_handler.tokenResponse:
+    properties:
+      token:
+        type: string
+    type: object
+host: localhost:3000
+info:
+  contact: {}
+  description: Este es un servidor simple en go fiber
+  license:
+    url: http://www.apache.org/licenses/LICENSE-2.0.html
+  termsOfService: http://swagger.io/terms/
+  title: Go Fiber Calculador de Refactorizacion QR de Matriz
+  version: "1.0"
+paths:
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Autentica al usuario y devuelve un JWT
+      parameters:
+      - description: Credenciales
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.registerRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.tokenResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Login de usuario
+      tags:
+      - Auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Registra un usuario usando username y password. La contraseña se
+        guarda encriptada (bcrypt) en memoria.
+      parameters:
+      - description: Datos de registro
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.registerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_handler.tokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Registra un usuario (en memoria)
+      tags:
+      - Auth
+  /auth/verify:
+    get:
+      description: 'Verifica que el token enviado en Authorization: Bearer <token>
+        sea válido'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Verifica un token JWT
+      tags:
+      - Auth
+  /qr:
+    post:
+      consumes:
+      - application/json
+      description: Recibe una matriz (array de arrays) y devuelve las matrices Q y
+        R resultantes de la descomposición QR.
+      parameters:
+      - description: Matriz de entrada
+        in: body
+        name: matrix
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.MatrixRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Operación exitosa
+          schema:
+            $ref: '#/definitions/internal_handler.QRResponse'
+        "400":
+          description: Solicitud inválida
+          schema:
+            $ref: '#/definitions/internal_handler.QRResponse'
+        "500":
+          description: Error interno
+          schema:
+            $ref: '#/definitions/internal_handler.QRResponse'
+      security:
+      - BearerAuth: []
+      summary: Refactoriza una matriz usando descomposición QR
+      tags:
+      - QR
+  /rotate:
+    post:
+      consumes:
+      - application/json
+      description: Recibe una matriz (array de arrays) y devuelve la matriz rotada
+        90 grados en sentido horario.
+      parameters:
+      - description: Matriz de entrada
+        in: body
+        name: matrix
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.MatrixRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Operación exitosa
+          schema:
+            $ref: '#/definitions/internal_handler.QRResponse'
+        "400":
+          description: Solicitud inválida
+          schema:
+            $ref: '#/definitions/internal_handler.QRResponse'
+        "500":
+          description: Error interno
+          schema:
+            $ref: '#/definitions/internal_handler.QRResponse'
+      security:
+      - BearerAuth: []
+      summary: Rota una matriz 90 grados en sentido horario
+      tags:
+      - QR
+securityDefinitions:
+  BearerAuth:
+    description: 'Probar con: "Bearer <token>"'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
