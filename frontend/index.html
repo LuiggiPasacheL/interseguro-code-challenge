@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QR Matrix Analyzer</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+  <div id="root"></div>
+  
+  <script type="text/babel">
+    const { useState } = React;
+
+    // Iconos de lucide-react simplificados
+    const AlertCircle = ({ className }) => (
+      <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+    );
+
+    const CheckCircle = ({ className }) => (
+      <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+      </svg>
+    );
+
+    const LogOut = ({ className }) => (
+      <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+        <polyline points="16 17 21 12 16 7"></polyline>
+        <line x1="21" y1="12" x2="9" y2="12"></line>
+      </svg>
+    );
+
+    function QRMatrixApp() {
+      const [token, setToken] = useState('');
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState('');
+      const [success, setSuccess] = useState('');
+      
+      const [username, setUsername] = useState('user');
+      const [password, setPassword] = useState('user123');
+      
+      const [matrixInput, setMatrixInput] = useState('[ [12, -51, 4], [6, 167, -68], [-4, 24, -41] ]');
+      
+      const [qrResult, setQrResult] = useState(null);
+      const [analysisResult, setAnalysisResult] = useState(null);
+      
+      const [api1Url, setApi1Url] = useState('http://localhost:3000');
+      const [api2Url, setApi2Url] = useState('http://localhost:3001');
+
+      const handleLogin = async () => {
+        setLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+          const response = await fetch(`${api1Url}/auth/login`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              username,
+              password,
+            }),
+          });
+
+          const data = await response.json();
+
+          if (response.ok && data.token) {
+            setToken(data.token);
+            setSuccess('¡Login exitoso!');
+          } else {
+            setError('Error al iniciar sesión. Verifica tus credenciales.');
+          }
+        } catch (err) {
+          setError(`Error de conexión: ${err.message}`);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleLogout = () => {
+        setToken('');
+        setQrResult(null);
+        setAnalysisResult(null);
+        setSuccess('');
+        setError('');
+      };
+
+      const parseMatrix = (input) => {
+        try {
+          const matrix = JSON.parse(input);
+          if (!Array.isArray(matrix) || !Array.isArray(matrix[0])) {
+            throw new Error('Formato de matriz inválido');
+          }
+          return matrix;
+        } catch (err) {
+          throw new Error('Error al parsear la matriz. Usa formato JSON válido.');
+        }
+      };
+
+      const handleQRDecomposition = async () => {
+        setLoading(true);
+        setError('');
+        setSuccess('');
+        setAnalysisResult(null);
+
+        try {
+          const matrix = parseMatrix(matrixInput);
+
+          const response = await fetch(`${api1Url}/qr`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({ matrix: matrix }),
+          });
+
+          const data = await response.json();
+
+          if (response.ok && data.success && data.result) {
+            setQrResult(data.result);
+            setSuccess('¡Factorización QR exitosa!');
+          } else {
+            setError(data.error || 'Error al realizar la factorización QR');
+          }
+        } catch (err) {
+          setError(`Error: ${err.message}`);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const handleAnalyze = async () => {
+        if (!qrResult) {
+          setError('Primero debes realizar la factorización QR');
+          return;
+        }
+
+        setLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+          const response = await fetch(`${api2Url}/analyze`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              Q: qrResult.Q,
+              R: qrResult.R,
+            }),
+          });
+
+          const data = await response.json();
+
+          if (response.ok && data.success) {
+            setAnalysisResult(data.data);
+            setSuccess('¡Análisis completado exitosamente!');
+          } else {
+            setError(data.error || 'Error al analizar las matrices');
+          }
+        } catch (err) {
+          setError(`Error: ${err.message}`);
+        } finally {
+          setLoading(false);
+        }
+      };
+
+      const formatMatrix = (matrix) => {
+        if (!matrix) return '';
+        return matrix.map(row => 
+          `[${row.map(val => val.toFixed(3)).join(', ')}]`
+        ).join('\n');
+      };
+
+      const handleKeyPress = (e) => {
+        if (e.key === 'Enter' && !token) {
+          handleLogin();
+        }
+      };
+
+      if (!token) {
+        return (
+          <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+            <div className="bg-white rounded-lg shadow-xl p-8 w-full max-w-md">
+              <h1 className="text-3xl font-bold text-center mb-2 text-indigo-600">
+                QR Matrix Analyzer
+              </h1>
+              <p className="text-center text-gray-600 mb-6">Inicia sesión para comenzar</p>
+
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Usuario
+                  </label>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    onKeyPress={handleKeyPress}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    placeholder="user"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Contraseña
+                  </label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onKeyPress={handleKeyPress}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    placeholder="user123"
+                  />
+                </div>
+
+                <div className="bg-blue-50 border border-blue-200 rounded-md p-3">
+                  <p className="text-sm text-blue-800">
+                    <strong>Credenciales recomendadas:</strong><br/>
+                    Usuario: <code className="bg-blue-100 px-1 rounded">user</code><br/>
+                    Contraseña: <code className="bg-blue-100 px-1 rounded">user123</code>
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-gray-700">
+                    URL API 1 (QR)
+                  </label>
+                  <input
+                    type="text"
+                    value={api1Url}
+                    onChange={(e) => setApi1Url(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-gray-700">
+                    URL API 2 (Análisis)
+                  </label>
+                  <input
+                    type="text"
+                    value={api2Url}
+                    onChange={(e) => setApi2Url(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+                  />
+                </div>
+
+                <button
+                  onClick={handleLogin}
+                  disabled={loading}
+                  className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+                >
+                  {loading ? 'Iniciando sesión...' : 'Iniciar Sesión'}
+                </button>
+              </div>
+
+              {error && (
+                <div className="mt-4 bg-red-50 border border-red-200 rounded-md p-3 flex items-start gap-2">
+                  <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-red-800">{error}</p>
+                </div>
+              )}
+
+              {success && (
+                <div className="mt-4 bg-green-50 border border-green-200 rounded-md p-3 flex items-start gap-2">
+                  <CheckCircle className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-green-800">{success}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+          <div className="max-w-6xl mx-auto">
+            <div className="bg-white rounded-lg shadow-xl p-6 mb-6">
+              <div className="flex justify-between items-center">
+                <h1 className="text-3xl font-bold text-indigo-600">QR Matrix Analyzer</h1>
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center gap-2 bg-red-500 text-white px-4 py-2 rounded-md hover:bg-red-600 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Cerrar Sesión
+                </button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="bg-red-50 border border-red-200 rounded-md p-4 mb-6 flex items-start gap-2">
+                <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+                <p className="text-sm text-red-800">{error}</p>
+              </div>
+            )}
+
+            {success && (
+              <div className="bg-green-50 border border-green-200 rounded-md p-4 mb-6 flex items-start gap-2">
+                <CheckCircle className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
+                <p className="text-sm text-green-800">{success}</p>
+              </div>
+            )}
+
+            <div className="grid md:grid-cols-2 gap-6">
+              <div className="bg-white rounded-lg shadow-lg p-6">
+                <h2 className="text-xl font-bold text-gray-800 mb-4">Entrada de Matriz</h2>
+                
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Matriz (formato JSON)
+                </label>
+                <textarea
+                  value={matrixInput}
+                  onChange={(e) => setMatrixInput(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-sm"
+                  rows="6"
+                  placeholder='[[1, 2, 3], [4, 5, 6], [8, 8, 9]]'
+                />
+
+                <div className="mt-4 space-y-3">
+                  <button
+                    onClick={handleQRDecomposition}
+                    disabled={loading}
+                    className="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {loading ? 'Procesando...' : '1. Factorización QR'}
+                  </button>
+
+                  <button
+                    onClick={handleAnalyze}
+                    disabled={loading || !qrResult}
+                    className="w-full bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {loading ? 'Analizando...' : '2. Analizar Matrices Q y R'}
+                  </button>
+                </div>
+
+                <div className="mt-4 bg-gray-50 border border-gray-200 rounded-md p-3">
+                  <p className="text-xs text-gray-600">
+                    <strong>Ejemplos de matrices:</strong><br/>
+                    3x3: [[1,2,3],[4,5,6],[8,8,9]]<br/>
+                    2x2: [[1,2],[3,4]]
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-lg shadow-lg p-6">
+                <h2 className="text-xl font-bold text-gray-800 mb-4">Resultados</h2>
+
+                {qrResult && (
+                  <div className="mb-6">
+                    <h3 className="font-semibold text-gray-700 mb-2">Matriz Q:</h3>
+                    <pre className="bg-gray-50 p-3 rounded-md text-xs overflow-x-auto border border-gray-200">
+                      {formatMatrix(qrResult.Q)}
+                    </pre>
+
+                    <h3 className="font-semibold text-gray-700 mb-2 mt-4">Matriz R:</h3>
+                    <pre className="bg-gray-50 p-3 rounded-md text-xs overflow-x-auto border border-gray-200">
+                      {formatMatrix(qrResult.R)}
+                    </pre>
+                  </div>
+                )}
+
+                {analysisResult && (
+                  <div className="border-t pt-4">
+                    <h3 className="font-semibold text-gray-700 mb-3">Análisis Estadístico:</h3>
+                    <div className="space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Valor Máximo:</span>
+                        <span className="font-medium">{analysisResult.maxValue?.toFixed(3)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Valor Mínimo:</span>
+                        <span className="font-medium">{analysisResult.minValue?.toFixed(3)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Promedio:</span>
+                        <span className="font-medium">{analysisResult.average?.toFixed(3)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Suma Total:</span>
+                        <span className="font-medium">{analysisResult.totalSum?.toFixed(3)}</span>
+                      </div>
+                      
+                      {analysisResult.isDiagonal && (
+                        <div className="mt-3 pt-3 border-t">
+                          <p className="text-gray-600 mb-2">Matrices Diagonales:</p>
+                          <div className="flex justify-between">
+                            <span className="text-gray-600">Q es diagonal:</span>
+                            <span className={`font-medium ${analysisResult.isDiagonal.Q ? 'text-green-600' : 'text-red-600'}`}>
+                              {analysisResult.isDiagonal.Q ? 'Sí' : 'No'}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-gray-600">R es diagonal:</span>
+                            <span className={`font-medium ${analysisResult.isDiagonal.R ? 'text-green-600' : 'text-red-600'}`}>
+                              {analysisResult.isDiagonal.R ? 'Sí' : 'No'}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {!qrResult && !analysisResult && (
+                  <div className="text-center py-12 text-gray-400">
+                    <p>Los resultados aparecerán aquí</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Renderizar la aplicación
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<QRMatrixApp />);
+  </script>
+</body>
+</html>
